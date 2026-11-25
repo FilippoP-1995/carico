@@ -1801,7 +1801,9 @@ const isSkipped = (l, id) => !!(l && l.skipEx && l.skipEx[id]);
 const T = { end: 0, label: "", iv: null, audio: null, beeped: false };
 /* iPhone: senza questo il primo suono (anche il silenzio che sblocca l'allarme) prende l'audio e mette in pausa Spotify.
    "transient" = suoni brevi che si mescolano alla musica (la abbassano un attimo, non la fermano) */
-function mixAudio() { try { if (navigator.audioSession && navigator.audioSession.type !== "transient") navigator.audioSession.type = "transient"; } catch (e) {} }
+const alarmLoud = () => { try { return !!(S.profile && S.profile.user && S.profile.user.alarmLoud); } catch (e) { return false; } };
+function mixAudio() { // con "Suona anche col silenzioso" l'allarme passa sopra l'interruttore, ma iOS ferma la musica
+  try { const t = alarmLoud() ? "playback" : "transient"; if (navigator.audioSession && navigator.audioSession.type !== t) navigator.audioSession.type = t; } catch (e) {} }
 mixAudio();
 function startRest(sec, label) {
   mixAudio();
@@ -3360,6 +3362,7 @@ function vPiano() {
           <label class="f">Esercizio min<input class="in" inputmode="numeric" data-e="user" data-k="exGoal" value="${esc(HKG().ex)}"></label>
           <label class="f">Passi<input class="in" inputmode="numeric" data-e="user" data-k="stepGoal" value="${esc(HKG().steps)}"></label></div></div>` : ""}
         <label class="f">🎵 Playlist Spotify per l'allenamento<input class="in" data-e="user" data-k="playlist" value="${esc((S.profile.user || {}).playlist || "")}" placeholder="Incolla il link della playlist" inputmode="url" autocomplete="off"><span class="small muted" style="font-weight:500">${(S.profile.user || {}).playlist ? (spotifyParse((S.profile.user || {}).playlist) ? "✅ Link valido" : "⚠️ Link non riconosciuto: copialo da Spotify → ⋯ → Condividi → Copia link") : "In Spotify apri la playlist → ⋯ → Condividi → Copia link, poi incollalo qui."}</span></label>
+        <div class="f">Allarme di fine recupero<div class="chips" style="flex-wrap:wrap;margin-top:4px">${[["mix", "🎵 Non fermare la musica"], ["loud", "🔔 Suona anche col silenzioso"]].map(([k, l]) => `<button class="chip sm ${(k === "loud") === alarmLoud() ? "on-acc" : ""}" data-act="me-alarm" data-k="${k}">${l}</button>`).join("")}</div><span class="small muted" style="font-weight:500">${alarmLoud() ? "Con questa scelta iPhone mette in pausa Spotify quando apri Carico." : "Spotify continua a suonare; con l'iPhone in silenzioso il beep non si sente."}</span></div>
         <div class="f">Sesso<div class="chips" style="margin-top:4px">${[["m", "Uomo"], ["f", "Donna"]].map(([k, l]) => `<button class="chip sm ${(S.profile.user || {}).sex === k || (!(S.profile.user || {}).sex && k === "m") ? "on-acc" : ""}" data-act="me-sex" data-k="${k}">${l}</button>`).join("")}</div></div>
         <div class="f">Giorno del check settimanale<div class="chips" style="flex-wrap:wrap;margin-top:4px">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button class="chip sm ${checkDay() === d ? "on-acc" : ""}" data-act="me-check" data-k="${d}">${DOW[d].slice(0, 3)}</button>`).join("")}</div></div>
         <div class="f">Tema<div class="chips" style="margin-top:4px">${[["light", "☀️ Chiaro"], ["dark", "🌙 Scuro"], ["auto", "📱 Automatico"]].map(([k, lb]) => `<button class="chip sm ${themePref() === k ? "on-acc" : ""}" data-act="theme-set" data-k="${k}">${lb}</button>`).join("")}</div><span class="small muted" style="margin-top:4px;display:block">Automatico segue il tema del telefono.</span></div>
@@ -3963,6 +3966,7 @@ document.addEventListener("click", ev => {
     case "lv-ai": levelsFromNotes(); return;
     case "lv-add": { const D = plan().diet; D.levels = D.levels || []; const last = D.levels.slice().sort((x, y) => (x.from || "") < (y.from || "") ? -1 : 1).pop(); const base = last || { on: { ...(D.targets || {}) }, off: { ...(D.targets || {}) } }; D.levels.push({ id: uid(), name: "Livello " + String.fromCharCode(65 + D.levels.length), from: last ? dstr(new Date(parseD(today()).getTime() + 7 * 864e5)) : today(), on: { ...base.on }, off: { ...base.off } }); break; }
     case "lv-del": plan().diet.levels = (plan().diet.levels || []).filter(x => x.id !== b.dataset.id); break;
+    case "me-alarm": { S.profile.user = S.profile.user || {}; S.profile.user.alarmLoud = b.dataset.k === "loud"; store.saveProfile(); mixAudio(); render(); toast(S.profile.user.alarmLoud ? "🔔 L'allarme suona anche col silenzioso (la musica si ferma)" : "🎵 La musica non si ferma più (col silenzioso l'allarme non suona)", 3500); return; }
     case "me-sex": { S.profile.user = S.profile.user || {}; S.profile.user.sex = b.dataset.k; store.saveProfile(); render(); return; }
     case "me-check": { S.profile.user = S.profile.user || {}; S.profile.user.checkDay = +b.dataset.k; store.saveProfile(); render(); toast("Check settimanale: ogni " + DOW[+b.dataset.k].toLowerCase()); return; }
     case "sarge": openCoach(); return;
@@ -5927,7 +5931,7 @@ if (ntSupported()) {
   await store.init();
   try { migrateDiet(); } catch (e) { console.warn("migrazione", e); }
   showMode();
-  S.homeEnter = true; render();
+  S.homeEnter = true; mixAudio(); render();
   showOnboarding();
   try { // l'app è stata chiusa dall'iPhone durante l'allenamento: riprendo esattamente da dove eri, recupero compreso
     const st = JSON.parse(lsGet("carico.live") || "null");
