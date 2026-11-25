@@ -1217,7 +1217,7 @@ const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stro
 const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const ICON_UP = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14l6-6 6 6"/></svg>';
 const ICON_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v13M6 12l6 6 6-6"/></svg>';
-const APP_VERSION = "16.7 · 29 ottobre";
+const APP_VERSION = "16.8 · 25 novembre";
 const IN_CLAUDE = !!(window.claude && window.claude.use);
 
 let toastT;
@@ -1799,7 +1799,12 @@ const isSkipped = (l, id) => !!(l && l.skipEx && l.skipEx[id]);
 
 /* ---------- timer di recupero ---------- */
 const T = { end: 0, label: "", iv: null, audio: null, beeped: false };
+/* iPhone: senza questo il primo suono (anche il silenzio che sblocca l'allarme) prende l'audio e mette in pausa Spotify.
+   "transient" = suoni brevi che si mescolano alla musica (la abbassano un attimo, non la fermano) */
+function mixAudio() { try { if (navigator.audioSession && navigator.audioSession.type !== "transient") navigator.audioSession.type = "transient"; } catch (e) {} }
+mixAudio();
 function startRest(sec, label) {
+  mixAudio();
   sec = parseInt(sec) || 90; T.end = Date.now() + sec * 1000; T.label = label; T.beeped = false;
   try { if (!T.audio) T.audio = new (window.AudioContext || window.webkitAudioContext)(); if (T.audio.state === "suspended") T.audio.resume(); } catch (e) {}
   clearInterval(T.iv); T.iv = setInterval(tick, 250); tick();
@@ -1820,6 +1825,7 @@ function silentWavUrl() { // 0,1 s di silenzio: serve solo a "sbloccare" l'audio
 }
 let ALARM_SRC = "", ALARM_OK = false;
 function unlockAlarm() { // va chiamata dentro un tocco: sblocca la riproduzione successiva SENZA suonare (riproduce solo silenzio)
+  mixAudio();
   try {
     if (!ALARM_EL) { ALARM_SRC = alarmWavUrl(); ALARM_EL = new Audio(); ALARM_EL.preload = "auto"; ALARM_EL.volume = 1; }
     if (!ALARM_OK && ALARM_MODE !== "el") {
@@ -1832,7 +1838,7 @@ function unlockAlarm() { // va chiamata dentro un tocco: sblocca la riproduzione
 }
 let ALARM_MODE = "", ALARM_NODES = [];
 function beep(loop) { // loop: continua a suonare finché non si chiama stopAlarm()
-  try { if (navigator.audioSession) navigator.audioSession.type = "transient"; } catch (e) {}
+  mixAudio();
   if (ALARM_EL) { try { if (ALARM_SRC && ALARM_EL.src !== ALARM_SRC) ALARM_EL.src = ALARM_SRC; ALARM_EL.muted = false; ALARM_EL.loop = !!loop; ALARM_EL.currentTime = 0; ALARM_MODE = "el"; const pr = ALARM_EL.play(); if (pr && pr.catch) pr.catch(() => { ALARM_MODE = loop ? "synth" : ""; beepSynth(); }); return; } catch (e) {} }
   ALARM_MODE = loop ? "synth" : ""; beepSynth();
 }
@@ -1843,7 +1849,7 @@ function stopAlarm() { // silenzio immediato
   try { navigator.vibrate && navigator.vibrate(0); } catch (e) {}
 }
 function beepSynth() { // allarme a due toni, forte, per la fine del recupero
-  try { if (navigator.audioSession) navigator.audioSession.type = "transient"; } catch (e) {}
+  mixAudio();
   try {
     const a = T.audio || (T.audio = new (window.AudioContext || window.webkitAudioContext)()); if (a.state === "suspended") a.resume();
     const comp = a.createDynamicsCompressor(); comp.threshold.value = -6; comp.ratio.value = 4; comp.connect(a.destination); ALARM_NODES.push(comp);
@@ -4444,7 +4450,7 @@ function openLive() {
   lvDefaults(); ovOpen("live"); renderLive();
   try { navigator.wakeLock && navigator.wakeLock.request("screen").then(w => LV.wake = w).catch(() => {}); } catch (e) {}
   clearInterval(LV.iv); LV.iv = setInterval(lvTick, 250);
-  try { if (!T.audio) T.audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  mixAudio(); try { if (!T.audio) T.audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
   tagMuscles();
 }
 // rientro nell'app: controllo subito i timer (così l'allarme scaduto mentre eri fuori suona adesso)
