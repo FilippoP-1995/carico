@@ -440,6 +440,7 @@ h3{font-size:17px;font-weight:700;margin:0;line-height:1.25}
 .pastbar{display:flex;align-items:center;gap:8px;justify-content:space-between;background:var(--accent-soft);color:var(--accent);border-radius:12px;padding:8px 12px;font-size:13.5px;margin-top:6px}
 .pastbar button{border:0;background:var(--accent);color:var(--on-accent);border-radius:9px;padding:6px 10px;font-weight:700;font-size:12.5px;white-space:nowrap}
 .dtype{display:flex;flex-direction:column;gap:6px}
+.lv-phase{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}.lv-phase label{display:flex;flex-direction:column;gap:4px}.lv-phase select{font-weight:700}
 .dt-sw{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px}
 .dt-sw button{border:0;background:none;border-radius:10px;padding:9px;font-weight:700;font-size:14px;color:var(--muted)}
 .dt-sw button.on{background:var(--ink);color:var(--bg)}
@@ -1217,7 +1218,7 @@ const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stro
 const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const ICON_UP = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14l6-6 6 6"/></svg>';
 const ICON_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v13M6 12l6 6 6-6"/></svg>';
-const APP_VERSION = "16.8 · 25 novembre";
+const APP_VERSION = "16.9 · 7 dicembre";
 const IN_CLAUDE = !!(window.claude && window.claude.use);
 
 let toastT;
@@ -3420,6 +3421,7 @@ Regole:
    "meals":[{"name":"Colazione","time":"","options":[{"title":"Avena, yogurt e banana","items":[{"food":"Fiocchi d'avena","unit":"g","q":{"A_on":50,"A_off":40,"B_on":45,"B_off":35},"kcal":186,"p":7,"c":30,"f":3.5}]}]}]}
   Una colonna per ogni combinazione presente nel documento (senza livelli: level ""; senza ON/OFF: type ""). "q" ha la quantità numerica per OGNI colonna, copiata esattamente dalla tabella; kcal/p/c/f si riferiscono alla quantità della PRIMA colonna (la app ricalcola le altre in proporzione) e la loro somma per l'opzione deve corrispondere ai macro scritti nel documento per quella colonna. Elenca tutte le opzioni di ogni pasto nello stesso ordine del documento. Con la griglia compila comunque diet.levels con date e quote.
 - LIVELLI / FASI: se le grammature cambiano per livello o fase con una data (es. colonne "A · prima settimana" e "B · secondo livello", "dal 26 ottobre"), crea le varianti per OGNI combinazione livello × tipo di giornata × opzione, con "level":"A" (o "B"…) e nome "A · ON · Variante 1". Per ogni pasto metti in "title" il nome dell'opzione se c'è (es. "Avena, yogurt e banana"). In diet.levels elenca i livelli: [{"name":"A","from":"2026-10-19","on":{kcal,protein,carbs,fat},"off":{…}}] con la data di inizio e le quote ON/OFF di ciascuno (per un intervallo usa il valore medio). Senza livelli: "level":"" e levels null.
+- CAMBIO DI FASE: se il documento dice di NON cambiare livello/fase in automatico con il calendario (es. "ti confermo io quando passare", "dopo il riscontro al check", "non cambiare fase perché è iniziata una nuova settimana"), metti diet.level_switch: "manual"; se le fasi partono davvero alle date indicate, "date".
 - Se il documento indica gli obiettivi giornalieri separati per ON e OFF, mettili in day_targets.on e day_targets.off (kcal, protein, carbs, fat); altrimenti day_targets null.
 - Trascrivi gli alimenti con nome e quantità come scritti (es. "Riso basmati (peso a crudo)" 125 g, "Verdure tollerate e gradite" 250 g): non sostituire con alimenti specifici diversi.
 - Se il documento riporta i macro di ogni pasto (es. "654 kcal · P 40 · C 90 · F 15 g"), stima i macro degli alimenti in modo che la loro somma corrisponda a quei valori.
@@ -3454,6 +3456,7 @@ function normalizePlan(r) {
     const tg = o => { o = o || {}; return { kcal: num(o.kcal) || "", protein: num(o.protein) || "", carbs: num(o.carbs) || "", fat: num(o.fat) || "" }; };
     if (Array.isArray(r.diet.levels) && r.diet.levels.length) out.diet.levels = r.diet.levels.filter(x => x && (x.on || x.off)).map(x => ({ id: uid(), name: String(x.name || "Livello").slice(0, 40), from: /^\d{4}-\d{2}-\d{2}$/.test(x.from || "") ? x.from : today(), on: tg(x.on || x.off), off: tg(x.off || x.on) }));
     else if (dt && (dt.on || dt.off) && (num((dt.on || {}).kcal) || num((dt.off || {}).kcal))) out.diet.levels = [{ id: uid(), name: "Quote del piano", from: today(), on: tg(dt.on || dt.off), off: tg(dt.off || dt.on) }];
+    if (out.diet.levels && out.diet.levels.length > 1 && /^manual/i.test(String(r.diet.level_switch || ""))) out.diet.levelManual = true;
   }
   return out;
 }
@@ -3842,6 +3845,7 @@ document.addEventListener("change", ev => {
   }
   if (e === "diet-notes") P.diet.notes = el.value;
   if (e === "user") { S.profile.user = S.profile.user || {}; S.profile.user[el.dataset.k] = ["targetKg", "waterGoal", "moveGoal", "exGoal", "stepGoal", "height", "birthYear"].includes(el.dataset.k) ? (num(el.value) || "") : el.value.trim().slice(0, el.dataset.k === "playlist" ? 300 : 40); store.saveProfile(); render(); return; }
+  if (e === "lvcur") { if (S.date > today()) { toast("Scegli la fase da oggi, non da un giorno futuro"); render(); return; } levelPick(el.value, S.date < today() ? S.date : today()); store.saveProfile(); render(); const T = targetsFor(); toast(`Fase ${levelFor(S.date).name}: ${fmtI(T.kcal)} kcal`); return; }
   if (e === "lvl") { const lv = (P.diet.levels || []).find(x => x.id === el.dataset.id); if (lv) { if (el.dataset.s) { lv[el.dataset.s] = lv[el.dataset.s] || {}; lv[el.dataset.s][el.dataset.k] = num(el.value) || ""; } else lv[el.dataset.k] = el.value.trim(); } store.saveProfile(); render(); return; }
   if (e === "supp") { const x = supps().find(y => y.id === el.dataset.id); if (x) x[el.dataset.k] = el.value.trim().slice(0, 40); store.saveProfile(); return; }
   store.saveProfile();
@@ -3955,6 +3959,7 @@ document.addEventListener("click", ev => {
     case "spotify": openSpotify(); return;
     case "day-prev": case "day-next": { const d = parseD(S.date); d.setDate(d.getDate() + (a === "day-next" ? 1 : -1)); const nd = dstr(d); if (nd > today()) return; S.date = nd; S.selDay = null; S.wkSel = null; S.picker = null; S.review = null; render(); return; }
     case "day-today": if (S.date === today()) return; S.date = today(); S.selDay = null; S.wkSel = null; render(); window.scrollTo(0, 0); return;
+    case "lv-mode": { const D = plan().diet; D.levelManual = !D.levelManual; if (D.levelManual) { const cur = (() => { const L = (D.levels || []).filter(x => x.from && x.from <= today()).sort((a, b) => a.from < b.from ? -1 : 1); return L[L.length - 1]; })(); (D.levels || []).forEach(x => delete x.started); if (cur) levelPick(cur.id); } store.saveProfile(); render(); toast(D.levelManual ? "✋ Da ora la fase la scegli tu" : "📅 La fase cambia da sola alle date del piano"); return; }
     case "daytype": { const l = dayLog(); if (b.dataset.t) l.m.dayType = b.dataset.t; else delete l.m.dayType; store.saveDay(S.date); render(); const T = targetsFor(); toast(`Obiettivo ${dayTypeFor(S.date).t === "on" ? "giorno ON" : "giorno OFF"}: ${fmtI(T.kcal)} kcal`); return; }
     case "water": { const h = hydroLog(); h.w = Math.max(0, (h.w || 0) + +b.dataset.ml); store.saveDay(S.date); render(); if (+b.dataset.ml > 0 && h.w >= waterGoal() * 1000 && h.w - +b.dataset.ml < waterGoal() * 1000) toast("💧 Obiettivo acqua raggiunto!"); return; }
     case "supp": { const h = hydroLog(); if (h.s[b.dataset.id]) delete h.s[b.dataset.id]; else h.s[b.dataset.id] = true; store.saveDay(S.date); render(); return; }
@@ -4930,7 +4935,14 @@ document.addEventListener("change", ev => { const k = ev.target.dataset && ev.ta
 
 /* ---------- obiettivi ON / OFF e livelli ---------- */
 const TKEYS = [["kcal", "kcal"], ["protein", "Prot. g"], ["carbs", "Carb. g"], ["fat", "Grassi g"]];
-function levelFor(date) { const L = (plan().diet.levels || []).filter(x => x.from && x.from <= date).sort((a, b) => a.from < b.from ? -1 : 1); return L[L.length - 1] || (plan().diet.levels || []).slice().sort((a, b) => (a.from || "") < (b.from || "") ? -1 : 1)[0] || null; }
+/* fase scelta a mano (es. "ti confermo io quando passare"): vale la fase avviata più di recente entro quella data, i giorni passati restano com'erano */
+const levelManual = () => !!plan().diet.levelManual && (plan().diet.levels || []).length > 1;
+const levelsSorted = () => (plan().diet.levels || []).slice().sort((a, b) => (a.from || "") < (b.from || "") ? -1 : (a.from || "") > (b.from || "") ? 1 : 0);
+function levelPick(id, date = today()) { const L = plan().diet.levels || []; const lv = L.find(x => x.id === id); if (!lv) return;
+  L.forEach(x => { if (x.started && x.started >= date) delete x.started; }); if (lv !== levelsSorted()[0] || L.some(x => x.started)) lv.started = date; }
+function levelFor(date) {
+  if (levelManual()) { const st = (plan().diet.levels || []).filter(x => x.started && x.started <= date).sort((a, b) => a.started < b.started ? -1 : 1); return st[st.length - 1] || levelsSorted()[0] || null; }
+  const L = (plan().diet.levels || []).filter(x => x.from && x.from <= date).sort((a, b) => a.from < b.from ? -1 : 1); return L[L.length - 1] || (plan().diet.levels || []).slice().sort((a, b) => (a.from || "") < (b.from || "") ? -1 : 1)[0] || null; }
 function weekRange(date) { const ws = weekStart(date); const we = new Date(ws); we.setDate(ws.getDate() + 7); return [dstr(ws), dstr(we)]; }
 function dayTypeFor(date) {
   const l = S.days[date];
@@ -5009,7 +5021,11 @@ function hydroCard() {
 function dayTypeBar() {
   if (!(plan().diet.levels || []).length) return "";
   const dt = dayTypeFor(S.date); const lv = levelFor(S.date);
-  return `<div class="dtype"><div class="dt-sw"><button class="${dt.t === "on" ? "on" : ""}" data-act="daytype" data-t="on">🏋️ Giorno ON</button><button class="${dt.t === "off" ? "on" : ""}" data-act="daytype" data-t="off">😴 Giorno OFF</button></div>
+  const L = levelsSorted(); const man = levelManual();
+  const phase = L.length > 1 ? `<div class="lv-phase"><label class="small" style="font-weight:700">${man ? "Fase attuale" : "Fase"}
+      <select class="in" data-e="lvcur" ${man ? "" : "disabled"}>${L.map(x => `<option value="${x.id}" ${lv && lv.id === x.id ? "selected" : ""}>${esc(x.name)}${num((x.on || {}).kcal) ? " · " + fmtI(num(x.on.kcal)) + " kcal" : ""}</option>`).join("")}</select></label>
+    <span class="small muted">${man ? "La cambi tu quando il coach ti dà l'ok. " : "Cambia da sola alle date del piano. "}<button class="linkbtn" data-act="lv-mode">${man ? "Cambia per data" : "La scelgo io"}</button></span></div>` : "";
+  return `${phase}<div class="dtype"><div class="dt-sw"><button class="${dt.t === "on" ? "on" : ""}" data-act="daytype" data-t="on">🏋️ Giorno ON</button><button class="${dt.t === "off" ? "on" : ""}" data-act="daytype" data-t="off">😴 Giorno OFF</button></div>
     <span class="small muted">${esc(lv ? lv.name : "")}${dt.auto ? ` · automatico: ${esc(dt.why)}` : ` · scelto da te <button class="linkbtn" data-act="daytype" data-t="">ripristina automatico</button>`}</span></div>`;
 }
 function measCard() {
